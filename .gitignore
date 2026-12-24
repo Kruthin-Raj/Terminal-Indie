@@ -1,0 +1,17 @@
+# Built programs: build.cmd makes these again from src
+*.exe
+*.pdb
+
+# Your own progress and settings
+save.txt
+
+# Logs and crash files
+*.log
+*.stackdump
+
+# Editor and Windows clutter
+.vs/
+.vscode/
+*.user
+Thumbs.db
+desktop.ini
