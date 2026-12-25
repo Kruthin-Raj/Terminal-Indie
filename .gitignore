@@ -18,3 +18,6 @@ ghosts/
 *.user
 Thumbs.db
 desktop.ini
+
+# the trailer video is big; it belongs on YouTube, not in git
+itch/trailer.mp4
