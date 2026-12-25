@@ -24,7 +24,8 @@ public partial class Renderer
                 char c = lv.m[ty * lv.W + tx]; int i = lv.idx[ty * lv.W + tx];
                 if (c == 'B') { if (w.burn[i] < 0.3f) DrawBramble(tx * T, ty * T); }
                 else if (c == 'C') { if (w.crumb[i] < 0.5f) DrawCrumble(tx, ty, w.crumb[i], t); }
-                else if (c == '~') DrawWater(tx, ty, t);
+                else if (c == '~' || c == 'T') { if (w.Wet(tx, ty)) DrawWater(tx, ty, t); float ice = c == '~' ? w.Frozen(tx, ty) : 0; if (ice > 0 && ice < World.FROST_HOLD) { bool thin = ice > 0.75f && (int)(t * 14) % 2 == 0; pen = thin ? '-' : '='; for (int x = 0; x < T; x++) { A(tx * T + x, ty * T, 0xF0FCFF); if (!thin) A(tx * T + x, ty * T + 1, 0xB0E0F8); } } }
+                else if ("OfGHIDlwuXgz".IndexOf(c) >= 0) DrawExtra(w, c, tx, ty, i, t);
                 else if (c == '|' || c == '<' || c == '>') DrawWind(tx * T, ty * T, c, t);
             }
         pen = '=';
@@ -35,7 +36,10 @@ public partial class Renderer
                     if (y < 2 || x >= 2 && x < m.w - 2)
                         A(X + x, Y + y, y == 0 ? 0xF0D890 : Mix(0xB08A50, 0x705030, (x % 4 == 0 ? 0.6f : 0) + y * 0.2f));
         }
-        for (int i = 0; i < lv.lanterns.Count; i++) DrawLantern(lv.lanterns[i], (w.lit >> i & 1) != 0);
+        for (int i = 0; i < lv.lanterns.Count; i++) DrawLantern(lv.lanterns[i], w.Shines(i));
+        if (lv.arena != null) for (int i = 0; i < lv.arena.braziers.Length; i++) DrawLantern(lv.arena.braziers[i], (w.boss.lit >> i & 1) != 0);
+        for (int i = 0; i < lv.bells.Count; i++) DrawBell(w, i, t);
+        FoundLit(w, t);
         if (lv.number != 5) DrawBeacon(); // the last beacon is the sun itself, drawn with the glowing things
     }
 
@@ -64,7 +68,7 @@ public partial class Renderer
 
     void DrawWater(int tx, int ty, float t)
     {
-        int X = tx * T, Y = ty * T, deep = 0; while (deep < 6 && lv.At(tx, ty - 1 - deep) == '~') deep++;
+        int X = tx * T, Y = ty * T, deep = 0; while (deep < 6 && (lv.At(tx, ty - 1 - deep) == '~' || lv.At(tx, ty - 1 - deep) == 'T')) deep++;
         bool surface = deep == 0; double q = Math.Floor(t * 8);
         for (int x = 0; x < T; x++)
         {
@@ -130,7 +134,7 @@ public partial class Renderer
         for (int i = 0; i < lv.lanterns.Count; i++)
         {
             int X = lv.lanterns[i].x * T + 2, Y = lv.lanterns[i].y * T;
-            if ((w.lit >> i & 1) == 0) { G(X, Y - 3, 0x8090FF, 0.4f + 0.3f * (float)Math.Sin(t * 2.5f)); continue; }
+            if (!w.Shines(i)) { G(X, Y - 3, 0x8090FF, 0.4f + 0.3f * (float)Math.Sin(t * 2.5f)); continue; }
             int f = (int)(t * 9 + i) % 3; pen = "*+x"[f];
             E(X, Y - 2, 0xFFFFF0); E(X, Y - 3, 0xFFF4C0); E(X + (f == 0 ? 1 : f == 1 ? -1 : 0), Y - 4, 0xFFC860); E(X - 1, Y - 2, 0xFFB850); E(X + 1, Y - 2, 0xFFB850);
         }
@@ -148,7 +152,10 @@ public partial class Renderer
             if (w.burn[i] <= 0 || w.burn[i] > 0.45f) continue;
             for (int k = 0; k < 5; k++) E(lv.brambles[i].x * T + rnd.Next(4), lv.brambles[i].y * T + 3 - rnd.Next(5), Mix(0xFFF0A0, 0xFF5018, (float)rnd.NextDouble()));
         }
-        if (!w.dead && !w.done) DrawPlayer(w, px, py, t);
+        pyNow = py; ExtraGlow(w, px, t);
+        if (ghostOn && !w.done) DrawRival(t);
+        if (w.guest != null && !w.guest.dead && !w.done) DrawPlayer(w.guest, px2, py2, t, flame2, 0);
+        if (!w.dead && !w.done) DrawPlayer(w, px, py, t, flame, hat);
         DrawParts();
         if (lv.chase && !w.done && w.cold < lv.H * T + 20) DrawRisingCold(w.cold, t);
     }
@@ -237,11 +244,12 @@ public partial class Renderer
         }
     }
 
-    void DrawPlayer(World w, float px, float py, float t)
+    void DrawPlayer(World w, float px, float py, float t, int flame, int hat)
     {
         if (w.invuln > 0 && (int)(t * 16) % 2 == 0) return;
         int X = (int)Math.Floor(px + 0.5f), Y = (int)Math.Floor(py + 0.5f); float h = w.heat / 100;
-        int core = Mix(0xFFB070, 0xFFFBE0, h), mid = Mix(0xC84028, 0xFFC040, h), tip = Mix(0x802020, 0xFF7820, h);
+        int core = Mix(0xFFB070, Wardrobe.Core(flame), h), mid = Mix(flame == 0 ? 0xC84028 : Mul(Wardrobe.Mid(flame, t), 0.6f), Wardrobe.Mid(flame, t), h), tip = Mix(flame == 0 ? 0x802020 : Mul(Wardrobe.Tip(flame, t), 0.5f), Wardrobe.Tip(flame, t), h);
+        if (w.dim) { core = Mix(core, 0x604870, 0.6f); mid = Mix(mid, 0x402848, 0.65f); tip = Mix(tip, 0x302040, 0.7f); }
         if (w.dashT > 0) { core = 0xFFFFFF; mid = 0xFFF4C0; tip = 0xFFD070; }
         int lean = w.vx > 12 ? -1 : w.vx < -12 ? 1 : 0, f = (int)(t * 12) % 4; pen = '\0'; // colour only: the symbols come from the stamps below
         bool walk = Math.Abs(w.vx) > 5 && (int)(t * 11) % 2 == 0;
@@ -258,6 +266,7 @@ public partial class Renderer
         if ((int)(t * 10) % 37 != 0) { int e = w.face > 0 ? 1 : 0; E(X + e, Y + 2, 0x401818); E(X + e + 1, Y + 2, 0x401818); }
         bool stride = Math.Abs(w.vx) <= 5 || (int)(t * 11) % 2 == 0;
         if (w.ground && stride) { E(X, Y + 4, tip); E(X + 2, Y + 4, tip); } else E(X + 1, Y + 4, tip);
+        Hat(X, Y, hat);
     }
 
     // ---- title backdrop and pixel lettering --------------------------------------------------------
@@ -268,6 +277,7 @@ public partial class Renderer
         if (bgTheme != theme) { BuildScenery(theme * 17 + 3); bgTheme = theme; }
         ox = oy = 0;
         float sx = VW * 0.5f + (float)Math.Sin(t * 0.33f) * VW * 0.36f, sy = VH * 0.66f + (float)Math.Sin(t * 0.71f) * VH * 0.10f;
+        if (Posing) { sx = VW * 0.87f; sy = VH * 0.55f; }
         int f0 = (int)(t * 1.5f), f1 = (int)(t * 3.5f), o0 = (int)((BH - VH) * 0.8f), o1 = BH - VH; float u = 1 - sunrise;
         for (int y = 0; y < VH; y++)
             for (int x = 0; x < VW; x++)
@@ -300,7 +310,7 @@ public partial class Renderer
             for (int y = -5; y <= 5; y++) for (int x = -5; x <= 5; x++) { float d = (float)Math.Sqrt(x * x + y * y); if (d < 6) G(X + x, Y + y, 0xFF7820, (1 - d / 6) * 0.5f); }
             pen = '\0'; Put(X - 1, Y - 2, k < 2 ? " ) " : " ( ", 0xFFC040); Put(X - 1, Y, e == 0 ? "(''" : "'')", 0xFFFBE0);
             for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) E(X + x, Y + y, 0xFFF4C8);
-            E(X, Y - 2, 0xFFC040); E(X + (k == 1 ? 1 : k == 3 ? -1 : 0), Y - 3, 0xFF7820);
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) E(X + x, Y + y, Wardrobe.Core(flame)); E(X, Y - 2, Wardrobe.Mid(flame, t)); E(X + (k == 1 ? 1 : k == 3 ? -1 : 0), Y - 3, Wardrobe.Tip(flame, t)); Hat(X - 1, Y - 1, hat);
             E(X + e, Y, 0x401818); E(X + e + 1, Y, 0x401818);
         }
         DrawParts();

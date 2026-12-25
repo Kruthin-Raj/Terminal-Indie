@@ -43,9 +43,11 @@ public static class GL
     delegate void SrcF(int s, int n, string[] src, int[] len); delegate void GetIv(int s, int n, out int v); delegate void LogF(int s, int max, out int len, StringBuilder b);
     delegate int I_V(); delegate int LocF(int p, string n); delegate void U1i(int l, int v); delegate void U4f(int l, float a, float b, float c, float d);
     delegate void DataF(int t, IntPtr n, float[] d, int u); delegate void AttrF(int i, int n, int t, bool norm, int stride, IntPtr o);
+    delegate void DelF(int n, ref int a); delegate void V_I2(int p);
     delegate void FbTexF(int t, int a, int tt, int tex, int l); delegate void DrawBufF(int n, int[] b); delegate bool SwapF(int n);
     static I_I createShader, checkFb; static V_I compile, link, use, enableAttr, bindVao, activeTex, genMip; static V_II attach, bindBuf, bindFb; static V_nI genBuf, genVao, genFb;
     static SrcF source; static GetIv shaderIv, progIv; static LogF shaderLog, progLog; static I_V createProg; static LocF loc; static U1i u1i; static U4f u4f;
+    static DelF delFb; static V_I2 delProg, delShader;
     static DataF bufData; static AttrF attr; static FbTexF fbTex; static DrawBufF drawBufs; static SwapF swapInt;
 
     static IntPtr dc, rc; public static string Name = "";
@@ -68,6 +70,7 @@ public static class GL
         loc = F<LocF>("glGetUniformLocation"); u1i = F<U1i>("glUniform1i"); u4f = F<U4f>("glUniform4f"); activeTex = F<V_I>("glActiveTexture"); genMip = F<V_I>("glGenerateMipmap");
         genBuf = F<V_nI>("glGenBuffers"); bindBuf = F<V_II>("glBindBuffer"); bufData = F<DataF>("glBufferData"); genVao = F<V_nI>("glGenVertexArrays"); bindVao = F<V_I>("glBindVertexArray");
         enableAttr = F<V_I>("glEnableVertexAttribArray"); attr = F<AttrF>("glVertexAttribPointer"); genFb = F<V_nI>("glGenFramebuffers"); bindFb = F<V_II>("glBindFramebuffer"); fbTex = F<FbTexF>("glFramebufferTexture2D");
+        delFb = F<DelF>("glDeleteFramebuffers"); delProg = F<V_I2>("glDeleteProgram"); delShader = F<V_I2>("glDeleteShader");
         checkFb = F<I_I>("glCheckFramebufferStatus"); drawBufs = F<DrawBufF>("glDrawBuffers");
         try { swapInt = F<SwapF>("wglSwapIntervalEXT"); } catch { swapInt = null; }
         PixelStore(0x0CF5, 1); PixelStore(0x0D05, 1);
@@ -98,6 +101,8 @@ public static class GL
         drawBufs(b.Length, b); int s = checkFb(FRAMEBUFFER); if (s != 0x8CD5) throw new Exception("Graphics target not supported (" + s.ToString("X") + ")");
         return f;
     }
+    public static void DeleteTarget(ref int f) { if (f != 0) delFb(1, ref f); f = 0; }
+    public static void DeleteProgram(ref int p) { if (p != 0) { delProg(p); locs.Clear(); } p = 0; }
     public static void To(int fbo, int w, int h) { bindFb(FRAMEBUFFER, fbo); Viewport(0, 0, w, h); }
 
     static int Shader(int kind, string src, string name)
@@ -108,7 +113,7 @@ public static class GL
     }
     public static int Program(string name, string vs, string fs)
     {
-        int p = createProg(), ok, n; attach(p, Shader(VERTEX, vs, name)); attach(p, Shader(FRAGMENT, fs, name)); link(p); progIv(p, 0x8B82, out ok);
+        int p = createProg(), ok, n, v = Shader(VERTEX, vs, name), f = Shader(FRAGMENT, fs, name); attach(p, v); attach(p, f); link(p); delShader(v); delShader(f); progIv(p, 0x8B82, out ok);
         if (ok == 0) { StringBuilder b = new StringBuilder(8192); progLog(p, 8192, out n, b); throw new Exception("Shader link " + name + ": " + b); }
         return p;
     }

@@ -46,7 +46,7 @@ public sealed class Term
     IntPtr hin, hout, timer; uint oldIn, oldOut, oldCp; bool active; CtrlHandler handler;
     public int Cols, Rows;
     public bool Legacy;                 // this terminal does not report real key releases
-    public bool FocusLost;
+    public bool FocusLost, Focused = true;
     readonly bool[] held = new bool[256];
     readonly double[] heldUntil = new double[256];
     public readonly List<int> Pressed = new List<int>();
@@ -120,7 +120,7 @@ public sealed class Term
             if (!ReadConsoleInput(hin, rec, (uint)rec.Length, out got) || got == 0) break;
             for (int i = 0; i < got; i++)
             {
-                if (rec[i].type == 0x10) { if ((rec[i].down & 0xFF) == 0) { FocusLost = true; Array.Clear(held, 0, 256); } continue; }
+                if (rec[i].type == 0x10) { Focused = (rec[i].down & 0xFF) != 0; if ((rec[i].down & 0xFF) == 0) { FocusLost = true; Array.Clear(held, 0, 256); } continue; }
                 if (rec[i].type != 1) continue;
                 int vk = rec[i].vk & 255; if (vk == 0) continue;
                 if (rec[i].down != 0)

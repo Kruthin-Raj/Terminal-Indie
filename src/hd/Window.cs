@@ -36,7 +36,7 @@ public sealed class Term
     [DllImport("user32")] static extern bool SetProcessDPIAware();
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string n);
 
-    public int Cols = 142, Rows = HdRenderer.VIEW / 2; public bool Legacy, FocusLost, Closed; public int LastBytes;
+    public int Cols = 142, Rows = HdRenderer.VIEW / 2; public bool Legacy, FocusLost, Closed; public int Every = 1; int every = 1; public bool AlwaysFocused; public bool Focused { get { return AlwaysFocused || !hidden && Form.ActiveForm == win; } } bool hidden; public int LastBytes;
     public readonly List<int> Pressed = new List<int>(); readonly List<int> waiting = new List<int>(); readonly bool[] held = new bool[256];
     public static bool FastChip = true;
     readonly Stopwatch clock = Stopwatch.StartNew(); Win win; bool full, vsync, lost; double next, pace = 0.01;
@@ -62,7 +62,7 @@ public sealed class Term
         win.FormClosing += delegate(object o, FormClosingEventArgs e) { Closed = true; e.Cancel = e.CloseReason == CloseReason.UserClosing; };
         win.Deactivate += delegate { lost = true; Array.Clear(held, 0, 256); };
         GL.Attach(win.Handle); vsync = GL.VSync(1);
-        if (show) { if (fullScreen) SetFull(true); win.Show(); win.Activate(); Cursor.Hide(); }
+        hidden = !show; if (show) { if (fullScreen) SetFull(true); win.Show(); win.Activate(); Cursor.Hide(); }
         return true;
     }
     public void Close() { if (win == null) return; Cursor.Show(); GL.Detach(); win.Dispose(); win = null; }
@@ -93,6 +93,7 @@ public sealed class Term
     // The display itself sets the pace. Only when that is not available, or nothing is visible, does the game wait by itself.
     public void Show(double seconds)
     {
+        if (Every != every) { every = Every; vsync = GL.VSync(every); } seconds *= every;
         GL.Swap(); double now = Now; if (!Active) { System.Threading.Thread.Sleep(30); next = now; return; }
         pace += (now - next - pace) * 0.05; next = now;
         if (pace < seconds * (vsync ? 0.6 : 0.9)) System.Threading.Thread.Sleep(1); // the display is not holding us back, so do not race

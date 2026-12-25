@@ -27,6 +27,7 @@ public static class Themes
         Make(C(142,128,206), C(246,188,206), C(144,126,190), C(104,90,154), C(132,140,184), C(54,54,96), C(222,240,255), .20f,.25f,.44f, 4),
         Make(C(74,84,160), C(255,176,104), C(150,112,150), C(104,78,120), C(156,118,122), C(66,42,64), C(255,196,122), .24f,.20f,.36f, 5),
         Make(C(98,132,226), C(255,186,160), C(158,146,214), C(104,100,172), C(166,140,168), C(78,62,100), C(244,206,240), .24f,.22f,.42f, 6), // title and ending
+        Make(C(64,62,140), C(176,122,190), C(96,86,156), C(64,58,118), C(120,108,160), C(50,42,84), C(170,160,240), .30f,.28f,.52f, 6), // where the Dark lives
     };
 }
 
@@ -47,6 +48,7 @@ public partial class Renderer
     public float camX, camY, shake;
     public float dawn, dawnX, dawnY;     // radius and centre of the spreading daylight
     public Particle[] parts = new Particle[900];
+    public bool Framed;                  // hold the picture exactly where it is asked to be
     public bool Symbols;                 // the symbol look, which must hold still
     int nextPart, ox, oy, bgTheme = -1;
     Random rnd = new Random(7);
@@ -113,14 +115,14 @@ public partial class Renderer
         int seed = lv.number * 17 + 3;
         PaintRock(seed);
         PaintDetails(seed);
-        BuildScenery(seed); bgTheme = lv.number;
+        BuildScenery(seed); bgTheme = -1;
     }
 
     void PaintRock(int seed)
     {
         // distance from each rock pixel to open air, so rock fades into shadow as it gets deeper
         byte[] dist = new byte[MW * MH];
-        for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) dist[y * MW + x] = lv.At(x / T, y / T) == '#' ? (byte)60 : (byte)0;
+        for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) dist[y * MW + x] = lv.Rock(x / T, y / T) ? (byte)60 : (byte)0;
         for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++)
             {
                 int i = y * MW + x, d = dist[i];
@@ -173,8 +175,9 @@ public partial class Renderer
         for (int ty = 0; ty < lv.H; ty++) for (int tx = 0; tx < lv.W; tx++)
             {
                 char c = lv.At(tx, ty); int px = tx * T, py = ty * T;
-                if (c == '#') continue;
-                if (c == '.' && lv.At(tx, ty + 1) == '#')
+                if (c == 'i') { pen = '_'; for (int x = 0; x < T; x++) { Put(px + x, py, 0xE8FAFF); Put(px + x, py + 1, Mix(0xA8D8F4, th.rock, 0.25f)); } } // ice on top of rock
+                if (lv.Rock(tx, ty)) continue;
+                if (c == '.' && lv.At(tx, ty + 1) == '#' && !lv.calm)
                     for (int x = 0; x < T; x++)
                     {
                         float h = H01(px + x, ty + seed * 7); pen = h < 0.13f ? '|' : h < 0.28f ? '"' : ',';
@@ -346,7 +349,7 @@ public partial class Renderer
         float tx = px - VW * 0.5f + vx * 0.30f, ty = py - VH * 0.54f;
         float kx = snap ? 1 : 1 - (float)Math.Exp(-dt * 5.5f), ky = snap ? 1 : 1 - (float)Math.Exp(-dt * 6.5f);
         // Small jumps do not move the picture up and down; it follows once you leave the middle band.
-        float band = snap ? 0 : VH * 0.11f; ty = Clamp(ty, 0, MH - VH); ty = ty > camY + band ? ty - band : ty < camY - band ? ty + band : camY;
+        float band = snap || Framed ? 0 : VH * 0.11f; ty = Clamp(ty, 0, MH - VH); ty = ty > camY + band ? ty - band : ty < camY - band ? ty + band : camY;
         camX = Clamp(camX + (tx - camX) * kx, 0, MW - VW); camY = Clamp(camY + (ty - camY) * ky, 0, MH - VH);
         shake = Math.Max(0, shake - dt * 9);
     }
@@ -408,9 +411,10 @@ public partial class Renderer
         for (int i = 0; i < lv.lanterns.Count; i++)
         {
             float lx = lv.lanterns[i].x * T + 2, ly = lv.lanterns[i].y * T - 3;
-            if ((w.lit >> i & 1) != 0) Light(w, lx, ly, 50 * (0.97f + 0.03f * (float)Math.Sin(step + i)), 1.35f, 0.92f, 0.50f, true);
+            if (w.Shines(i)) Light(w, lx, ly, 50 * (0.97f + 0.03f * (float)Math.Sin(step + i)), 1.35f, 0.92f, 0.50f, true);
             else Light(w, lx, ly, 11, 0.35f, 0.32f, 0.45f, true);
         }
+        ExtraLights(w, t, step);
         for (int i = 0; i < lv.shards.Count; i++)
             if ((w.shardMask >> i & 1) == 0) Light(w, lv.shards[i].x * T + 2, lv.shards[i].y * T + 2, 17, 0.45f, 0.85f, 0.95f, true);
         for (int i = 0; i < w.chills.Length; i++)
@@ -422,7 +426,8 @@ public partial class Renderer
         if (!w.dead && !w.done)
         {
             float h = w.heat / 100, flare = Math.Max(0, w.dashCd / 0.32f);
-            Light(w, px + 1.5f, py + 2, (17 + 27 * h) * fl + flare * 14, 1.35f + flare, 0.78f + 0.2f * h + flare * 0.7f, 0.30f + 0.18f * h + flare * 0.3f, true);
+            if (w.dim) h *= 0.15f;
+            Light(w, px + 1.5f, py + 2, (17 + 27 * h) * fl * (w.dim ? 0.55f : 1) + flare * 14, 1.35f + flare, 0.78f + 0.2f * h + flare * 0.7f, 0.30f + 0.18f * h + flare * 0.3f, true);
         }
     }
 

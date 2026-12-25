@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-public enum Sfx { Jump, Land, Flare, Lantern, Shard, Hurt, Die, Burn, Crumble, Melt, Beacon, Blip, Move, Select, Respawn, Voice }
+public enum Sfx { Jump, Land, Flare, Lantern, Shard, Hurt, Die, Burn, Crumble, Melt, Beacon, Blip, Move, Select, Respawn, Voice, Bounce, Bell, Wrong, Open, Shut, Thaw, Fuse, Follow, Push, Star, Wake, Warn, Slam, Icicle, Crack, Phase, Warmed, Gift, Gold, Throw, Splash, Block, Hook, Unhook, Charge, Burst, Freeze, Revive, Shy, Keeper }
 
 public sealed class Audio
 {
@@ -23,7 +23,9 @@ public sealed class Audio
     readonly Voice[] v = new Voice[72];
     readonly object gate = new object();
     readonly float[] sine = new float[4097];
-    public bool SoundOn = true, MusicOn = true;
+    public bool MusicOn = true; float soundGain = 1, musicGain = 1;
+    // 0 to 10; music sounds right at 7 and effects at 8
+    public void Volume(int music, int sound) { musicGain = (float)Math.Pow(music / 7.0, 1.5); soundGain = (float)Math.Pow(sound / 8.0, 1.5); }
     float musicVol; public float Intensity;
     Song song; int songId = -99; double stepT; int step; bool quiet;
     uint noise = 12345;
@@ -50,6 +52,7 @@ public sealed class Audio
             Make(138, 62, minor, 67, 1.0f, new int[]{50,57,65}, new int[]{58,62,65}, new int[]{48,55,64}, new int[]{57,60,64}),  // Cold Sun: Dm Bb C Am
             Make(60, 65, major, 71, 0.0f, new int[]{53,60,69}, new int[]{50,57,65}, new int[]{58,62,65}, new int[]{48,55,64}),   // Title: F Dm Bb C
             Make(72, 60, major, 83, 0.15f, new int[]{48,55,64}, new int[]{55,59,62}, new int[]{57,60,64}, new int[]{53,57,60}),  // Ending: C G Am F
+            Make(58, 60, major, 97, 0.0f, new int[]{48,55,64}, new int[]{57,60,64}, new int[]{53,60,69}, new int[]{55,59,62}),   // Where the Dark lives: C Am F G
         };
     }
 
@@ -103,11 +106,11 @@ public sealed class Audio
         x.cut0 = cut0; x.cut1 = cut1; x.pan = pan; x.wet = wet; x.seed = noise = noise * 1664525 + 1013904223; x.music = music;
         v[best] = x; return best;
     }
-    void S(Osc o, float f0, float f1, float amp, float a, float d, float r, float delay, float c0, float c1, float pan, float wet) { Add(o, f0, f1, amp, a, d, r, delay, c0, c1, pan, wet, false); }
+    void S(Osc o, float f0, float f1, float amp, float a, float d, float r, float delay, float c0, float c1, float pan, float wet) { Add(o, f0, f1, amp * soundGain, a, d, r, delay, c0, c1, pan, wet, false); }
 
     public void Play(Sfx s, float pan, int n)
     {
-        if (!SoundOn) return;
+        if (soundGain <= 0) return;
         if (pan < -0.8f) pan = -0.8f; if (pan > 0.8f) pan = 0.8f;
         lock (gate)
         {
@@ -140,6 +143,36 @@ public sealed class Audio
                 case Sfx.Blip: case Sfx.Voice: S(Osc.Sine, 215 + n % 7 * 11, 190, .07f, .004f, .015f, .04f, 0, 0, 0, 0, .5f); break;
                 case Sfx.Move: S(Osc.Tri, 520, 540, .09f, .002f, .015f, .05f, 0, 0, 0, 0, .3f); break;
                 case Sfx.Select: S(Osc.Bell, 523, 0, .13f, .002f, .03f, .4f, 0, 0, 0, 0, .5f); S(Osc.Bell, 784, 0, .13f, .002f, .03f, .5f, .07f, 0, 0, 0, .5f); break;
+                case Sfx.Bounce: S(Osc.Sine, 170, n == 0 ? 420 : 620, .30f, .003f, .07f, .16f, 0, 0, 0, pan, .3f); S(Osc.Tri, 340, n == 0 ? 640 : 900, .08f, .003f, .05f, .12f, .02f, 0, 0, pan, .4f); break;
+                case Sfx.Bell: { float f = Hz(root + sc[n * 2 % 5] + 12 * (n * 2 / 5)); S(Osc.Bell, f, 0, .24f, .002f, .05f, 2.6f, 0, 0, 0, pan, .8f); S(Osc.Bell, f * 2.76f, 0, .06f, .002f, .02f, 1.1f, 0, 0, 0, pan, .8f); S(Osc.Sine, f * .5f, 0, .12f, .004f, .05f, 1.8f, 0, 0, 0, pan, .6f); break; }
+                case Sfx.Wrong: S(Osc.Tri, 196, 180, .14f, .004f, .12f, .25f, .06f, 0, 0, pan, .4f); S(Osc.Tri, 185, 165, .14f, .004f, .12f, .3f, .2f, 0, 0, pan, .4f); break;
+                case Sfx.Open: S(Osc.Noise, 0, 0, .60f, .05f, .18f, .35f, 0, 260, 700, pan, .4f); S(Osc.Sine, 62, 92, .22f, .03f, .2f, .25f, 0, 0, 0, pan, .2f); break;
+                case Sfx.Shut: S(Osc.Noise, 0, 0, .55f, .02f, .1f, .25f, 0, 600, 200, pan, .3f); S(Osc.Sine, 84, 50, .22f, .004f, .06f, .18f, .08f, 0, 0, pan, .2f); break;
+                case Sfx.Thaw: S(Osc.Noise, 0, 0, .12f, .002f, .03f, .22f, 0, 8000, 2200, pan, .4f); S(Osc.Bell, 1250 + (noise >> 7 & 255), 0, .05f, .002f, .01f, .25f, 0, 0, 0, pan, .5f); break;
+                case Sfx.Fuse: S(Osc.Noise, 0, 0, .10f, .002f, .02f, .06f, 0, 5200, 2600, pan, .1f); break;
+                case Sfx.Follow: S(Osc.Saw, 55, 49, .20f, .5f, .9f, 1.4f, 0, 180, 420, 0, .7f); S(Osc.Saw, 58.5f, 52, .20f, .5f, .9f, 1.4f, 0, 180, 420, 0, .7f); S(Osc.Noise, 0, 0, .14f, .6f, .5f, 1.4f, 0, 500, 1400, 0, .7f); break;
+                case Sfx.Push: S(Osc.Noise, 0, 0, .30f, .003f, .08f, .4f, 0, 3000, 500, pan, .6f); S(Osc.Sine, 120, 60, .26f, .003f, .06f, .3f, 0, 0, 0, pan, .4f); break;
+                case Sfx.Star: for (int i = 0; i < 4; i++) S(Osc.Bell, Hz(72 + major[(n + i) % 5] + 12 * ((n + i) / 5 % 2)), 0, .10f, .003f, .04f, 1.6f, i * .09f, 0, 0, pan, .8f); break;
+                case Sfx.Wake: S(Osc.Saw, 41, 37, .26f, .9f, 1.2f, 1.8f, 0, 140, 500, 0, .8f); S(Osc.Saw, 61.5f, 55, .16f, .9f, 1.2f, 1.8f, .1f, 140, 500, 0, .8f); S(Osc.Noise, 0, 0, .30f, 1.1f, .4f, 1.6f, 0, 300, 2200, 0, .7f); break;
+                case Sfx.Warn: S(Osc.Saw, 98, 147, .13f, .08f, .45f, .2f, 0, 400, 1500, pan, .4f); break;
+                case Sfx.Slam: S(Osc.Sine, 92, 30, .46f, .002f, .1f, .38f, 0, 0, 0, pan, .3f); S(Osc.Noise, 0, 0, .70f, .002f, .06f, .4f, 0, 1500, 180, pan, .4f); break;
+                case Sfx.Icicle: for (int i = 0; i < 5; i++) S(Osc.Bell, 1500 + i * 210, 0, .045f, .002f, .01f, .35f, i * .11f, 0, 0, (i - 2) * .3f, .6f); break;
+                case Sfx.Crack: S(Osc.Noise, 0, 0, .40f, .002f, .05f, .4f, 0, 7000, 900, pan, .6f); for (int i = 0; i < 4; i++) S(Osc.Bell, Hz(root + 12 + sc[i]), 0, .12f, .002f, .03f, .8f, i * .04f, 0, 0, pan, .6f); break;
+                case Sfx.Phase: S(Osc.Saw, 73, 49, .22f, .02f, .5f, 1.2f, 0, 900, 160, 0, .7f); S(Osc.Noise, 0, 0, .35f, .01f, .2f, 1.2f, 0, 4000, 300, 0, .7f); break;
+                case Sfx.Warmed: S(Osc.Sine, 110, 55, .24f, .2f, .8f, 1.6f, 0, 0, 0, 0, .5f); for (int i = 0; i < 8; i++) S(Osc.Bell, Hz(root + sc[(i * 2) % 5] + 12 * (i * 2 / 5)), 0, .11f, .004f, .08f, 2.0f, .2f + i * .13f, 0, 0, (i % 2 * 2 - 1) * .4f, .8f); break;
+                case Sfx.Gift: for (int i = 0; i < 8; i++) S(Osc.Bell, Hz(60 + major[i % 5] + 12 * (i / 5)), 0, .13f, .003f, .06f, 1.8f, i * .10f, 0, 0, (i % 2 * 2 - 1) * .3f, .8f); S(Osc.Saw, Hz(48), 0, .05f, .3f, 1.0f, 1.2f, 0, 400, 2200, -.3f, .7f); S(Osc.Saw, Hz(55), 0, .05f, .3f, 1.0f, 1.2f, 0, 400, 2200, .3f, .7f); break;
+                case Sfx.Gold: for (int i = 0; i < 6; i++) S(Osc.Bell, Hz(67 + major[i % 5] + 12 * (i / 5)), 0, .12f, .002f, .05f, 1.5f, i * .07f, 0, 0, pan, .8f); break;
+                case Sfx.Throw: S(Osc.Noise, 0, 0, .20f, .004f, .04f, .14f, 0, 900, 3600, pan, .25f); S(Osc.Tri, 380, 700, .10f, .003f, .05f, .08f, 0, 0, 0, pan, .2f); break;
+                case Sfx.Splash: S(Osc.Noise, 0, 0, .22f, .002f, .03f, n == 1 ? .35f : .12f, 0, n == 1 ? 5500 : 2200, 500, pan, .3f); break;
+                case Sfx.Block: S(Osc.Bell, 880, 0, .14f, .002f, .03f, .5f, 0, 0, 0, pan, .5f); S(Osc.Sine, 220, 150, .16f, .002f, .05f, .12f, 0, 0, 0, pan, .3f); break;
+                case Sfx.Hook: S(Osc.Tri, 210, 330, .18f, .002f, .03f, .10f, 0, 0, 0, pan, .3f); S(Osc.Bell, 1320, 0, .07f, .002f, .02f, .4f, .02f, 0, 0, pan, .5f); break;
+                case Sfx.Unhook: S(Osc.Noise, 0, 0, .14f, .004f, .05f, .16f, 0, 1200, 3000, pan, .3f); break;
+                case Sfx.Charge: S(Osc.Bell, 1046, 0, .12f, .003f, .05f, .7f, 0, 0, 0, pan, .6f); S(Osc.Bell, 1568, 0, .09f, .003f, .05f, .7f, .05f, 0, 0, pan, .6f); break;
+                case Sfx.Burst: S(Osc.Sine, 110, 34, .46f, .002f, .12f, .5f, 0, 0, 0, pan, .3f); S(Osc.Noise, 0, 0, .55f, .003f, .10f, .7f, 0, 6500, 400, pan, .6f); S(Osc.Saw, 140, 520, .12f, .004f, .12f, .3f, 0, 3000, 600, pan, .5f); break;
+                case Sfx.Freeze: S(Osc.Bell, 1700 + (noise >> 6 & 511), 0, .045f, .002f, .01f, .22f, 0, 0, 0, pan, .5f); break;
+                case Sfx.Revive: S(Osc.Tri, 330, 660, .16f, .02f, .10f, .25f, 0, 0, 0, pan, .6f); S(Osc.Bell, 784, 0, .10f, .003f, .04f, .8f, .1f, 0, 0, pan, .7f); break;
+                case Sfx.Shy: S(Osc.Sine, 900, 520, .12f, .01f, .07f, .12f, 0, 0, 0, pan, .5f); break;
+                case Sfx.Keeper: S(Osc.Tri, 330 + n % 7 * 17, 300, .06f, .004f, .02f, .04f, 0, 0, 0, 0, .4f); break;
                 case Sfx.Respawn: S(Osc.Noise, 0, 0, .12f, .15f, .05f, .3f, 0, 500, 2500, pan, .4f); S(Osc.Tri, 220, 440, .10f, .1f, .1f, .25f, 0, 0, 0, pan, .5f); break;
             }
         }
@@ -193,7 +226,7 @@ public sealed class Audio
     {
         lock (gate)
         {
-            float target = MusicOn ? (quiet ? 0.35f : 1f) : 0f;
+            float target = MusicOn ? (quiet ? 0.35f : 1f) * musicGain : 0f;
             for (int n = 0; n < frames; n++)
             {
                 musicVol += (target - musicVol) * 0.00008f;

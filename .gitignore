@@ -2,8 +2,11 @@
 *.exe
 *.pdb
 
-# Your own progress and settings
+# Your own progress, settings and race ghosts
 save.txt
+save.txt.*
+save-before-update.txt
+ghosts/
 
 # Logs and crash files
 *.log
