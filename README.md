@@ -84,10 +84,6 @@ Useful for developers:
 - `.\symbols --fps 60` limits the frame rate in the terminal.
 - `old` holds an earlier symbols version, and `Version 1 - blocks` the first one.
 
-## How it was made
-
-This game was made with AI. Kruthin Raj directed the project: the original idea of a colourful terminal game, which features to build, play-testing and feedback, and the release on itch.io. Claude, an AI assistant, wrote the code, levels, story, graphics and sound.
-
 ## Player guide
 
 ### Controls
